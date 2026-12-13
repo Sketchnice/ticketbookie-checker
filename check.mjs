@@ -60,11 +60,21 @@ async function showsOn(movieUrl, date) {
         id: 'CD' + String(c.id ?? c.cinemaInfo?.id ?? ''),
         keys: [c.cinemaId, c.cinemaInfo?.id, c.sessions?.[0]?.cid].filter(v => v != null).map(String),
         name: String(c.cinemaInfo?.name || c.name || ''),
-        sessions: (c.sessions || []).map(s => ({
+        sessions: (c.sessions || []).filter(s => onDay(s.showTime, date)).map(s => ({
             time: istTime(s.showTime), audi: String(s.audi || ''), format: String(s.scrnFmt || ''), language: String(s.lang || s.language || s.languageName || s.langName || s.lng || '').trim(),
             avail: Number.isFinite(+s.avail) ? +s.avail : null, prices: (s.areas || []).map(a => Math.round(+a.price || 0)).filter(p => p > 0),
         })).filter(s => s.time),
     }));
+}
+// Asked for a day with no shows yet, District sends the first day that has some: keep only shows on the day asked
+// (its times are UTC; a show before 6 AM the next morning counts as that night's)
+function onDay(raw, date) {
+    if (!raw) return true;
+    const d = new Date(/Z$|[+-]\d\d:?\d\d$/.test(raw) ? raw : raw + 'Z');
+    if (isNaN(d)) return true;
+    const ist = new Date(d.getTime() + 5.5 * 3600e3), day = ist.toISOString().slice(0, 10);
+    const next = new Date(Date.parse(date + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+    return day === date || (day === next && ist.getUTCHours() < 6);
 }
 function istTime(raw) {
     if (!raw) return '';
