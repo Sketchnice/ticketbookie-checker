@@ -11,14 +11,18 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    # A run checks for 5 minutes, or up to 7.5 to send a train reminder on the minute
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
         with:
-          node-version: 20
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
       - run: node check.mjs
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
+          CHECKER_KEY: ${{ secrets.CHECKER_KEY }}
           SITE_PASSPHRASE: ${{ secrets.SITE_PASSPHRASE }}
           RUN_MINUTES: '5'

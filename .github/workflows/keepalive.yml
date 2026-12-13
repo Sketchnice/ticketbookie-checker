@@ -1,0 +1,19 @@
+name: Keep checks switched on
+# GitHub switches off timed workflows in a public repository after 60 days without changes.
+# Once a week this switches the checks (and itself) on again, which restarts that count.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch: {}
+permissions:
+  actions: write
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/enable"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/keepalive.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
