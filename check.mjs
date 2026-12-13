@@ -2,6 +2,8 @@
 //   Movies  checks District once a minute and tells your site when a show you want is on sale
 //   RCB     checks the RCB shop's match list every 20 seconds and tells your site when your match goes on sale
 //   Trains  calls your site at the minute a booking reminder is due
+//   Lists   when your site's movie list is old (District turns your site's server away), reads District's movie and
+//           theatre lists and sends them to your site
 // Your site sends the alerts: to every phone and computer where alerts are on (no app needed), and ntfy for those who use it.
 // Settings (GitHub secrets): SITE_URL (your TicketBookie address) and CHECKER_KEY (TicketBookie → Settings → Checks).
 // This repository is public, so the log shows only counts: never names, films, matches or journeys.
@@ -86,6 +88,48 @@ async function datesOnSale(movieUrl) {
     const html = await r.text();
     if (/just a moment|verify you are human|captcha/i.test(html.slice(0, 4000))) throw new Error('District showed a bot check');
     return [...new Set([...html.matchAll(/fromdate=(\d{4}-\d{2}-\d{2})/g)].map(m => m[1]))].sort().slice(0, 4);
+}
+
+// District's movie and theatre lists, for your site (District blocks its server). Only the two public list pages, read
+// once when your site asks (its list is over 3 hours old), and only their text, links and poster addresses are sent.
+const BOT_CHECK = /verify you are human|captcha|access denied|just a moment\.\.\./i;
+// Scripts, styles, pictures and most attributes out: what's left is the text and links your site reads
+const stripPage = html => html.replace(/<(style|svg|script|noscript|template)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(link|meta|img|source|path|br|hr|input)\b[^>]*>/gi, '')
+    .replace(/\s(class|style|aria-[\w-]+|data-[\w-]+|role|id|tabindex|alt|loading|decoding|srcset|sizes|width|height|fetchpriority|title)="[^"]*"/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '').replace(/\s{2,}/g, ' ');
+// Posters are in the data District gives its own scripts ({"movie_id":"176735",…,"image":"https://cdn…"})
+function postersOf(html) {
+    const out = {};
+    const ID = String.raw`\\?"movie_id\\?"\s*:\s*\\?"?(\d+)`, IMG = String.raw`\\?"image(?:_url)?\\?"\s*:\s*\\?"(https:\/\/[^"\\]+)`;
+    const add = (id, src) => { src = src.replace(/\\u0026/g, '&'); if (!out['MV' + id] && /^https:\/\/[a-z0-9.-]*district\.in\//i.test(src)) out['MV' + id] = src.split('?')[0]; };
+    for (const m of html.matchAll(new RegExp(ID + '[^{}]{0,1200}?' + IMG, 'g'))) add(m[1], m[2]);
+    for (const m of html.matchAll(new RegExp(IMG + '[^{}]{0,600}?' + ID, 'g'))) add(m[2], m[1]);
+    return out;
+}
+async function listPage(kind, path) {
+    const r = await fetchFn(DISTRICT + path, { signal: AbortSignal.timeout(20000),
+        headers: { 'user-agent': DESKTOP_UA, accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'accept-language': 'en-IN,en;q=0.9' } });
+    const html = await r.text();
+    if (BOT_CHECK.test(html.slice(0, 30000))) throw new Error('District showed a bot check');
+    if (!r.ok) throw new Error(`District answered ${r.status}`);
+    return { kind, html: stripPage(html).slice(0, 1100000), posters: postersOf(html) };
+}
+async function sendLists() {
+    const pages = [];
+    let problem = '';
+    for (const [kind, path] of [['upcoming', `/movies/upcoming-movies-in-${CITY.key}`], ['cinemas', `/movies/cinemas-in-${CITY.key}`]]) {
+        try { pages.push(await listPage(kind, path)); } catch (e) { problem = problem || e.message; }
+    }
+    if (!pages.length) {
+        log(`Movie list: couldn’t read it: ${problem}`);
+        await site('movies/import', { error: problem }).catch(() => {}); // your site says so on its District test
+        return;
+    }
+    try {
+        const r = await site('movies/import', { pages });
+        log(`Movie list: sent ${plural(r.movies, 'movie')} and ${plural(r.cinemas, 'theatre')} to your site`);
+    } catch (e) { log('Movie list: your site didn’t take it:', e.message); }
 }
 
 // ---------- the same matching rules as the site ----------
@@ -208,8 +252,9 @@ async function main() {
     }
     if (!KEY) { console.error('Add the CHECKER_KEY secret: copy it from TicketBookie → Settings → Automatic Checks.'); process.exit(1); }
     let list;
-    try { list = await site('checker?from=github&last=0&n=0&v=3'); } // v=3: everyone's watches, RCB matches and train reminders
+    try { list = await site('checker?from=github&last=0&n=0&v=3&lists=1'); } // v=3: everyone's watches, RCB matches and train reminders
     catch (e) { console.error('Couldn’t reach your site:', e.message); process.exit(1); }
+    if (list.lists) await sendLists(); // lists=1: your site asks for District's movie list when its own is old
     const movies = list.items || [], rcb = list.rcb || [], trains = list.trains || [];
     const started = now(), pollUntil = started + RUN_MINUTES * 60e3, stayUntil = started + STAY_MINUTES * 60e3;
     // Reminders this run can send at the minute; later ones are for the next run (your site sends any that are late)

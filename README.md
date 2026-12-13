@@ -5,6 +5,7 @@ GitHub runs `check.mjs` every 5 minutes, for free (this repository is public; yo
 - **Movies**: checks District once a minute and tells your site when a show you want is on sale.
 - **RCB home matches**: checks the RCB shop's match list every 20 seconds and tells your site when your match goes on sale.
 - **IRCTC trains**: calls your site at the minute a booking reminder is due (the evening before, 15 minutes before, and when booking opens).
+- **Movie list**: when your site's list of District movies and theatres is over 3 hours old (District blocks your site's own server), reads District's two public list pages and sends their text and links to your site. At most once every 2 hours. If District blocks GitHub too, your site shows that under **Settings → District → Test**.
 
 Your site sends the alerts to every phone and computer where alerts are turned on (no app needed), and through ntfy for anyone who uses it.
 
