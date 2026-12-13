@@ -206,7 +206,7 @@ async function main() {
     if (!/^https:\/\/[a-z0-9.-]+$/i.test(SITE) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(SITE)) {
         console.error('Add your site address as the SITE_URL secret (like https://your-site.vercel.app), with nothing after the name.'); process.exit(1);
     }
-    if (!KEY) { console.error('Add the CHECKER_KEY secret: copy it from TicketBookie → Settings → Checks.'); process.exit(1); }
+    if (!KEY) { console.error('Add the CHECKER_KEY secret: copy it from TicketBookie → Settings → Automatic Checks.'); process.exit(1); }
     let list;
     try { list = await site('checker?from=github&last=0&n=0&v=3'); } // v=3: everyone's watches, RCB matches and train reminders
     catch (e) { console.error('Couldn’t reach your site:', e.message); process.exit(1); }
